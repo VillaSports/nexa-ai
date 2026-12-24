@@ -1,0 +1,617 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090b">
+  <title>Nexa AI</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: "#111114",
+            panel: "#18181c",
+            accent: "#8b5cf6"
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #09090b;
+      color: #e4e4e7;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    button { -webkit-tap-highlight-color: transparent; }
+    .sidebar {
+      width: 280px;
+      transition: transform .25s ease;
+    }
+    .sidebar.closed { transform: translateX(-100%); }
+    .message-content { overflow-wrap: anywhere; line-height: 1.75; }
+    .message-content p { margin: 0 0 12px; }
+    .message-content ul, .message-content ol {
+      margin: 8px 0 14px 22px;
+    }
+    .message-content ul { list-style: disc; }
+    .message-content ol { list-style: decimal; }
+    .message-content h1, .message-content h2, .message-content h3 {
+      font-weight: 700;
+      margin: 18px 0 10px;
+    }
+    .message-content h1 { font-size: 1.5rem; }
+    .message-content h2 { font-size: 1.25rem; }
+    .message-content h3 { font-size: 1.1rem; }
+    .message-content blockquote {
+      border-left: 3px solid #8b5cf6;
+      padding-left: 12px;
+      color: #a1a1aa;
+      margin: 12px 0;
+    }
+    .message-content code:not(pre code) {
+      background: #27272a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: .9em;
+    }
+    .code-wrap {
+      position: relative;
+      margin: 14px 0;
+      border: 1px solid #303036;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #111114;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #202024;
+      color: #a1a1aa;
+      font-size: 12px;
+    }
+    .code-wrap pre {
+      margin: 0;
+      padding: 14px;
+      overflow-x: auto;
+      font-size: 13px;
+    }
+    .typing-dot {
+      width: 7px; height: 7px;
+      background: #a78bfa;
+      border-radius: 50%;
+      display: inline-block;
+      animation: pulse 1s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: .15s; }
+    .typing-dot:nth-child(3) { animation-delay: .3s; }
+    @keyframes pulse {
+      0%, 60%, 100% { opacity: .3; transform: translateY(0); }
+      30% { opacity: 1; transform: translateY(-4px); }
+    }
+    .chat-item.active { background: #27272a; }
+    #messages { scroll-behavior: smooth; }
+    textarea { resize: none; }
+    @media (max-width: 767px) {
+      .sidebar {
+        position: fixed;
+        z-index: 50;
+        top: 0; bottom: 0; left: 0;
+        box-shadow: 20px 0 60px #0009;
+      }
+      .sidebar.closed { transform: translateX(-110%); }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="flex h-full w-full">
+
+    <!-- Mobile backdrop -->
+    <div id="backdrop"
+      class="hidden fixed inset-0 bg-black/60 z-40"
+      onclick="toggleSidebar()"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar"
+      class="sidebar flex-shrink-0 bg-[#111114] border-r border-white/10 flex flex-col">
+
+      <div class="p-4 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-xl bg-violet-600 flex items-center justify-center font-bold text-white">N</div>
+          <span class="font-bold text-lg tracking-tight">Nexa AI</span>
+        </div>
+        <button onclick="toggleSidebar()"
+          class="md:hidden text-zinc-400 p-2">✕</button>
+      </div>
+
+      <div class="px-3">
+        <button onclick="newChat()"
+          class="w-full flex items-center gap-3 p-3 rounded-xl border border-white/10 hover:bg-white/5 text-sm font-medium">
+          <span class="text-lg">＋</span> New chat
+        </button>
+      </div>
+
+      <div class="px-4 pt-6 pb-2 text-xs text-zinc-500 font-semibold uppercase tracking-wider">
+        Your conversations
+      </div>
+
+      <div id="chatList" class="flex-1 overflow-y-auto px-2 space-y-1"></div>
+
+      <div class="p-3 border-t border-white/10 space-y-2">
+        <div class="flex items-center gap-2 text-xs text-zinc-500 px-2">
+          <span class="w-2 h-2 rounded-full bg-green-500"></span>
+          Nexa AI is ready
+        </div>
+        <button onclick="clearHistory()"
+          class="w-full text-left p-2.5 rounded-lg text-sm text-zinc-400 hover:text-red-400 hover:bg-white/5">
+          🗑 Clear history
+        </button>
+        <div class="text-xs text-zinc-600 px-2">Nexa AI · Cloudflare-powered</div>
+      </div>
+    </aside>
+
+    <!-- Main area -->
+    <main class="flex-1 min-w-0 flex flex-col relative">
+
+      <header class="h-14 border-b border-white/10 flex items-center px-3 md:px-6 gap-3">
+        <button onclick="toggleSidebar()"
+          class="p-2 rounded-lg hover:bg-white/5 text-zinc-400">
+          ☰
+        </button>
+        <div class="font-semibold">Nexa AI</div>
+        <div class="ml-auto text-xs text-zinc-500 hidden sm:block">
+          Your intelligent assistant
+        </div>
+      </header>
+
+      <!-- Messages -->
+      <section id="messages"
+        class="flex-1 overflow-y-auto px-3 md:px-6 py-6">
+
+        <div id="welcome"
+          class="max-w-2xl mx-auto min-h-full flex flex-col justify-center items-center text-center py-10">
+
+          <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-700 flex items-center justify-center text-3xl font-bold shadow-lg shadow-violet-900/30 mb-6">
+            N
+          </div>
+
+          <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-3">
+            Welcome to <span class="text-violet-400">Nexa AI</span>
+          </h1>
+          <p class="text-zinc-400 mb-8 max-w-md">
+            Ask questions, explore ideas, write code, and get things done.
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+            <button onclick="usePrompt('Explain artificial intelligence in simple terms')"
+              class="text-left p-4 rounded-xl border border-white/10 hover:bg-white/5">
+              <div class="font-medium mb-1">🧠 Learn something</div>
+              <div class="text-xs text-zinc-500">Explain a difficult topic simply</div>
+            </button>
+            <button onclick="usePrompt('Write a professional email for me')"
+              class="text-left p-4 rounded-xl border border-white/10 hover:bg-white/5">
+              <div class="font-medium mb-1">✍️ Write something</div>
+              <div class="text-xs text-zinc-500">Create or improve your writing</div>
+            </button>
+            <button onclick="usePrompt('Give me a creative business idea')"
+              class="text-left p-4 rounded-xl border border-white/10 hover:bg-white/5">
+              <div class="font-medium mb-1">💡 Get ideas</div>
+              <div class="text-xs text-zinc-500">Brainstorm your next project</div>
+            </button>
+            <button onclick="usePrompt('Write a JavaScript function that sorts an array')"
+              class="text-left p-4 rounded-xl border border-white/10 hover:bg-white/5">
+              <div class="font-medium mb-1">💻 Code with me</div>
+              <div class="text-xs text-zinc-500">Build and debug code</div>
+            </button>
+          </div>
+        </div>
+
+        <div id="messageContainer" class="max-w-3xl mx-auto space-y-7"></div>
+      </section>
+
+      <!-- Composer -->
+      <footer class="px-3 md:px-6 pt-3 pb-3 bg-gradient-to-t from-[#09090b] via-[#09090b] to-transparent">
+        <div class="max-w-3xl mx-auto">
+          <div class="bg-[#18181c] border border-white/10 rounded-2xl p-3 focus-within:border-violet-500/60 transition">
+            <textarea id="prompt"
+              rows="1"
+              maxlength="12000"
+              placeholder="Message Nexa AI..."
+              class="w-full bg-transparent outline-none text-sm leading-6 placeholder:text-zinc-500 min-h-[44px] max-h-40"
+              oninput="resizeInput(this)"
+              onkeydown="handleKey(event)"></textarea>
+
+            <div class="flex items-center justify-between mt-2">
+              <span class="text-xs text-zinc-600">Nexa AI can make mistakes. Check important information.</span>
+              <button id="sendBtn" onclick="sendMessage()"
+                class="w-10 h-10 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-white text-lg">
+                ↑
+              </button>
+            </div>
+          </div>
+          <div class="text-center text-[10px] text-zinc-600 mt-2">
+            Powered by Cloudflare and connected AI providers
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+
+  <script>
+    const STORAGE_KEY = "nexa_ai_chats_v1";
+
+    let chats = loadChats();
+    let currentChatId = null;
+    let busy = false;
+
+    const messagesEl = document.getElementById("messages");
+    const container = document.getElementById("messageContainer");
+    const welcome = document.getElementById("welcome");
+    const promptEl = document.getElementById("prompt");
+    const sendBtn = document.getElementById("sendBtn");
+
+    marked.setOptions({
+      gfm: true,
+      breaks: true
+    });
+
+    function loadChats() {
+      try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveChats() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+      } catch {
+        alert("Your browser storage is full. Try clearing older conversations.");
+      }
+    }
+
+    function makeId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function newChat() {
+      if (busy) return;
+
+      const chat = {
+        id: makeId(),
+        title: "New chat",
+        messages: [],
+        updatedAt: Date.now()
+      };
+
+      chats.unshift(chat);
+      currentChatId = chat.id;
+      saveChats();
+      renderChatList();
+      renderMessages();
+      promptEl.focus();
+      closeSidebarOnMobile();
+    }
+
+    function getCurrentChat() {
+      return chats.find(c => c.id === currentChatId);
+    }
+
+    function selectChat(id) {
+      if (busy) return;
+      currentChatId = id;
+      renderMessages();
+      renderChatList();
+      closeSidebarOnMobile();
+    }
+
+    function deleteChat(id) {
+      if (busy) return;
+      chats = chats.filter(c => c.id !== id);
+      if (currentChatId === id) currentChatId = null;
+      saveChats();
+      renderChatList();
+      renderMessages();
+    }
+
+    function clearHistory() {
+      if (busy) return;
+      if (!confirm("Delete all your saved conversations?")) return;
+      chats = [];
+      currentChatId = null;
+      saveChats();
+      renderChatList();
+      renderMessages();
+    }
+
+    function renderChatList() {
+      const list = document.getElementById("chatList");
+      list.innerHTML = "";
+
+      chats.forEach(chat => {
+        const row = document.createElement("div");
+        row.className = "chat-item flex items-center gap-1 rounded-lg " +
+          (chat.id === currentChatId ? "active" : "hover:bg-white/5");
+
+        const select = document.createElement("button");
+        select.className = "flex-1 min-w-0 text-left p-3 text-sm truncate text-zinc-300";
+        select.textContent = chat.title || "New chat";
+        select.onclick = () => selectChat(chat.id);
+
+        const remove = document.createElement("button");
+        remove.className = "px-2 py-2 text-zinc-600 hover:text-red-400";
+        remove.textContent = "×";
+        remove.title = "Delete conversation";
+        remove.onclick = () => deleteChat(chat.id);
+
+        row.append(select, remove);
+        list.appendChild(row);
+      });
+    }
+
+    function renderMessages() {
+      container.innerHTML = "";
+      const chat = getCurrentChat();
+      const hasMessages = chat && chat.messages.length > 0;
+
+      welcome.classList.toggle("hidden", !!hasMessages);
+      if (!hasMessages) {
+        welcome.classList.remove("hidden");
+      }
+
+      if (chat) {
+        chat.messages.forEach(message => {
+          addMessageToDOM(message);
+        });
+      }
+      scrollBottom();
+    }
+
+    function addMessageToDOM(message) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "flex gap-3 " +
+        (message.role === "user" ? "justify-end" : "justify-start");
+
+      if (message.role === "assistant") {
+        const avatar = document.createElement("div");
+        avatar.className = "w-8 h-8 flex-shrink-0 rounded-lg bg-violet-600 flex items-center justify-center text-sm font-bold";
+        avatar.textContent = "N";
+        wrapper.appendChild(avatar);
+      }
+
+      const body = document.createElement("div");
+      body.className = "min-w-0 max-w-[88%] md:max-w-[85%]";
+
+      const bubble = document.createElement("div");
+      bubble.className = message.role === "user"
+        ? "bg-[#27272a] rounded-2xl rounded-tr-sm px-4 py-3 text-sm whitespace-pre-wrap"
+        : "message-content text-sm";
+
+      if (message.role === "user") {
+        bubble.textContent = message.content;
+      } else {
+        const raw = marked.parse(message.content || "");
+        bubble.innerHTML = DOMPurify.sanitize(raw);
+        addCodeCopyButtons(bubble);
+        bubble.querySelectorAll("pre code").forEach(block => {
+          hljs.highlightElement(block);
+        });
+      }
+
+      body.appendChild(bubble);
+
+      if (message.role === "assistant" && message.provider) {
+        const tag = document.createElement("div");
+        tag.className = "text-[10px] text-zinc-500 mt-2";
+        tag.textContent = "Nexa • " + message.provider;
+        body.appendChild(tag);
+      }
+
+      wrapper.appendChild(body);
+      container.appendChild(wrapper);
+    }
+
+    function addCodeCopyButtons(root) {
+      root.querySelectorAll("pre").forEach(pre => {
+        const code = pre.querySelector("code");
+        if (!code) return;
+
+        const wrap = document.createElement("div");
+        wrap.className = "code-wrap";
+
+        const head = document.createElement("div");
+        head.className = "code-head";
+
+        const language = (code.className.match(/language-([\w-]+)/) || [])[1] || "code";
+        const label = document.createElement("span");
+        label.textContent = language;
+
+        const button = document.createElement("button");
+        button.className = "hover:text-white";
+        button.textContent = "Copy code";
+        button.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            button.textContent = "Copied!";
+            setTimeout(() => button.textContent = "Copy code", 1500);
+          } catch {
+            button.textContent = "Copy unavailable";
+          }
+        };
+
+        head.append(label, button);
+        pre.replaceWith(wrap);
+        wrap.append(head, pre);
+      });
+    }
+
+    function showTyping() {
+      const wrapper = document.createElement("div");
+      wrapper.id = "typing";
+      wrapper.className = "flex gap-3";
+
+      const avatar = document.createElement("div");
+      avatar.className = "w-8 h-8 flex-shrink-0 rounded-lg bg-violet-600 flex items-center justify-center text-sm font-bold";
+      avatar.textContent = "N";
+
+      const dots = document.createElement("div");
+      dots.className = "flex items-center gap-1.5 py-3";
+      dots.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+
+      wrapper.append(avatar, dots);
+      container.appendChild(wrapper);
+      scrollBottom();
+    }
+
+    function removeTyping() {
+      document.getElementById("typing")?.remove();
+    }
+
+    function scrollBottom() {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function resizeInput(el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 160) + "px";
+    }
+
+    function handleKey(event) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+      }
+    }
+
+    function usePrompt(text) {
+      promptEl.value = text;
+      resizeInput(promptEl);
+      promptEl.focus();
+    }
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById("sidebar");
+      const backdrop = document.getElementById("backdrop");
+      const isClosed = sidebar.classList.toggle("closed");
+      backdrop.classList.toggle("hidden", isClosed);
+    }
+
+    function closeSidebarOnMobile() {
+      if (window.innerWidth < 768) {
+        document.getElementById("sidebar").classList.add("closed");
+        document.getElementById("backdrop").classList.add("hidden");
+      }
+    }
+
+    async function sendMessage() {
+      const text = promptEl.value.trim();
+      if (!text || busy) return;
+
+      if (!currentChatId || !getCurrentChat()) {
+        const chat = {
+          id: makeId(),
+          title: text.slice(0, 38),
+          messages: [],
+          updatedAt: Date.now()
+        };
+        chats.unshift(chat);
+        currentChatId = chat.id;
+      }
+
+      const chat = getCurrentChat();
+      if (chat.messages.length === 0) {
+        chat.title = text.slice(0, 38);
+      }
+
+      chat.messages.push({ role: "user", content: text });
+      chat.updatedAt = Date.now();
+
+      promptEl.value = "";
+      resizeInput(promptEl);
+      busy = true;
+      sendBtn.disabled = true;
+
+      saveChats();
+      renderChatList();
+      renderMessages();
+      showTyping();
+
+      try {
+        const history = chat.messages
+          .slice(-20)
+          .map(m => ({ role: m.role, content: m.content }));
+
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: history })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Nexa could not get a response.");
+        }
+
+        removeTyping();
+
+        chat.messages.push({
+          role: "assistant",
+          content: data.response,
+          provider: data.provider || "AI"
+        });
+
+      } catch (error) {
+        removeTyping();
+        chat.messages.push({
+          role: "assistant",
+          content: "Sorry, I couldn't get a response right now. Please try again in a moment.\n\n**Details:** " + (error.message || "Unknown error"),
+          provider: "Connection error"
+        });
+      } finally {
+        busy = false;
+        sendBtn.disabled = false;
+        chat.updatedAt = Date.now();
+        saveChats();
+        renderChatList();
+        renderMessages();
+        promptEl.focus();
+      }
+    }
+
+    // Start with the latest conversation, if one exists.
+    if (chats.length) {
+      currentChatId = chats[0].id;
+    }
+    renderChatList();
+    renderMessages();
+
+    if (window.innerWidth >= 768) {
+      document.getElementById("sidebar").classList.remove("closed");
+    } else {
+      document.getElementById("sidebar").classList.add("closed");
+      document.getElementById("backdrop").classList.add("hidden");
+    }
+  </script>
+</body>
+</html>
